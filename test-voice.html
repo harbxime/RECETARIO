@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba de Reconocimiento de Voz</title>
+</head>
+<body>
+    <h1>Prueba del Sistema de Voz</h1>
+    <button id="voiceBtn">🎤 Activar Voz</button>
+    <div id="status"></div>
+    <div id="output"></div>
+
+    <script>
+        // Simular las funciones básicas que necesita el sistema
+        const recetas = {
+            "pastelitos": { categoria: "dulces" },
+            "fainá": { categoria: "saladas" },
+            "chipá": { categoria: "saladas" },
+            "budin de banana": { categoria: "dulces" },
+            "humus de garbanzo": { categoria: "saladas" }
+        };
+
+        function showMessage(message, type) {
+            document.getElementById('output').innerHTML += `<p>[${type}] ${message}</p>`;
+        }
+
+        function hablar(texto) {
+            console.log('Texto a hablar:', texto);
+            // Simular síntesis de voz
+        }
+
+        function mostrarRecetaMejorada(plato) {
+            showMessage(`Receta encontrada: ${plato}`, 'success');
+            hablar(`Encontré la receta de ${plato}`);
+        }
+
+        // Función de normalización de texto
+        function normalizeText(text) {
+            return text.toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        // Calcular similitud entre dos cadenas
+        function calculateSimilarity(str1, str2) {
+            if (str1 === str2) return 1;
+            if (str1.length === 0) return 0;
+            if (str2.length === 0) return 0;
+            
+            const matrix = [];
+            for (let i = 0; i <= str2.length; i++) {
+                matrix[i] = [i];
+            }
+            for (let j = 0; j <= str1.length; j++) {
+                matrix[0][j] = j;
+            }
+            
+            for (let i = 1; i <= str2.length; i++) {
+                for (let j = 1; j <= str1.length; j++) {
+                    if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
+                        matrix[i][j] = matrix[i - 1][j - 1];
+                    } else {
+                        matrix[i][j] = Math.min(
+                            matrix[i - 1][j - 1] + 1,
+                            matrix[i][j - 1] + 1,
+                            matrix[i - 1][j] + 1
+                        );
+                    }
+                }
+            }
+            
+            const maxLength = Math.max(str1.length, str2.length);
+            return 1 - (matrix[str2.length][str1.length] / maxLength);
+        }
+
+        // Calcular similitud fonética
+        function calculatePhoneticSimilarity(text1, text2) {
+            const phoneticMap = {
+                'b': 'v', 'v': 'b',
+                'c': 'k', 'k': 'c',
+                'g': 'j', 'j': 'g',
+                'h': '',
+                'll': 'y', 'y': 'll',
+                'ñ': 'ni', 'ni': 'ñ',
+                'rr': 'r', 'r': 'rr',
+                'x': 'ks', 'ks': 'x',
+                'z': 's', 's': 'z'
+            };
+            
+            let score = 0;
+            const words1 = text1.split(' ');
+            const words2 = text2.split(' ');
+            
+            for (const word1 of words1) {
+                for (const word2 of words2) {
+                    if (word1 === word2) {
+                        score += 5;
+                        continue;
+                    }
+                    
+                    let phoneticWord1 = word1;
+                    let phoneticWord2 = word2;
+                    
+                    for (const [sound1, sound2] of Object.entries(phoneticMap)) {
+                        phoneticWord1 = phoneticWord1.replace(new RegExp(sound1, 'g'), sound2);
+                        phoneticWord2 = phoneticWord2.replace(new RegExp(sound1, 'g'), sound2);
+                    }
+                    
+                    if (phoneticWord1 === phoneticWord2) {
+                        score += 4;
+                    } else if (phoneticWord1.includes(phoneticWord2) || phoneticWord2.includes(phoneticWord1)) {
+                        score += 3;
+                    } else {
+                        const similarity = calculateSimilarity(phoneticWord1, phoneticWord2);
+                        if (similarity > 0.6) {
+                            score += similarity * 2;
+                        }
+                    }
+                }
+            }
+            
+            return score;
+        }
+
+        // Obtener recetas similares
+        function getSimilarRecipes(query, recipeNames) {
+            const suggestions = [];
+            const queryLower = query.toLowerCase();
+            
+            for (const recipe of recipeNames) {
+                const recipeLower = recipe.toLowerCase();
+                const normalizedRecipe = normalizeText(recipe);
+                
+                if (recipeLower.includes(queryLower.substring(0, Math.min(4, queryLower.length)))) {
+                    suggestions.push(recipe);
+                } else if (calculatePhoneticSimilarity(query, normalizedRecipe) > 2) {
+                    suggestions.push(recipe);
+                } else {
+                    const queryWords = queryLower.split(' ').filter(word => word.length > 2);
+                    const recipeWords = normalizedRecipe.split(' ').filter(word => word.length > 2);
+                    
+                    for (const qWord of queryWords) {
+                        for (const rWord of recipeWords) {
+                            if (qWord.includes(rWord) || rWord.includes(qWord)) {
+                                suggestions.push(recipe);
+                                break;
+                            }
+                        }
+                        if (suggestions.includes(recipe)) break;
+                    }
+                }
+            }
+            
+            return [...new Set(suggestions)].slice(0, 5);
+        }
+
+        // Función principal de procesamiento de comandos de voz
+        function processVoiceCommand(command) {
+            console.log('Comando recibido:', command);
+            
+            if (command.includes('ayuda') || command.includes('comandos')) {
+                showMessage('Comandos disponibles: ayuda, lista, buscar receta', 'info');
+                return true;
+            }
+            
+            if (command.includes('lista') || command.includes('recetas disponibles')) {
+                const recipeList = Object.keys(recetas).join(', ');
+                showMessage(`Recetas disponibles: ${recipeList}`, 'info');
+                return true;
+            }
+            
+            // Sistema de búsqueda inteligente
+            const recipeNames = Object.keys(recetas);
+            let bestMatch = null;
+            let bestScore = 0;
+            
+            const normalizedCommand = normalizeText(command);
+            console.log('Comando normalizado:', normalizedCommand);
+            
+            for (const recipe of recipeNames) {
+                const recipeLower = recipe.toLowerCase();
+                const normalizedRecipe = normalizeText(recipe);
+                
+                // Búsqueda exacta
+                if (normalizedCommand.includes(normalizedRecipe) || command.toLowerCase().includes(recipeLower)) {
+                    console.log(`Búsqueda exacta encontrada: ${recipe}`);
+                    mostrarRecetaMejorada(recipe);
+                    return true;
+                }
+                
+                // Búsqueda por palabras clave
+                const commandWords = normalizedCommand.split(' ').filter(word => word.length > 2);
+                const recipeWords = normalizedRecipe.split(' ').filter(word => word.length > 2);
+                
+                let wordScore = 0;
+                for (const cmdWord of commandWords) {
+                    for (const recWord of recipeWords) {
+                        if (cmdWord === recWord) {
+                            wordScore += 10;
+                        } else if (cmdWord.includes(recWord) || recWord.includes(cmdWord)) {
+                            wordScore += 8;
+                        } else {
+                            const similarity = calculateSimilarity(cmdWord, recWord);
+                            if (similarity > 0.7) {
+                                wordScore += similarity * 5;
+                            }
+                        }
+                    }
+                }
+                
+                const phoneticScore = calculatePhoneticSimilarity(normalizedCommand, normalizedRecipe);
+                const charSimilarity = calculateSimilarity(normalizedCommand, normalizedRecipe);
+                const finalScore = wordScore + phoneticScore + (charSimilarity * 3);
+                
+                console.log(`Receta: ${recipe}, Puntuación: ${finalScore.toFixed(2)}`);
+                
+                if (finalScore > bestScore) {
+                    bestScore = finalScore;
+                    bestMatch = recipe;
+                }
+            }
+            
+            if (bestMatch && bestScore >= 5) {
+                const confidence = bestScore >= 15 ? 'alta' : bestScore >= 10 ? 'media' : 'baja';
+                showMessage(`Encontré la receta de ${bestMatch} con confianza ${confidence}`, 'success');
+                mostrarRecetaMejorada(bestMatch);
+                return true;
+            }
+            
+            if (command.length > 2) {
+                const suggestions = getSimilarRecipes(normalizedCommand, recipeNames);
+                if (suggestions.length > 0) {
+                    showMessage(`No encontré "${command}". ¿Quizás quisiste decir: ${suggestions.join(', ')}?`, 'info');
+                } else {
+                    showMessage(`No encontré la receta "${command}". Di "ayuda" para ver comandos disponibles.`, 'error');
+                }
+            }
+            
+            return false;
+        }
+
+        // Inicializar reconocimiento de voz
+        function initVoiceRecognition() {
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                const recognition = new SpeechRecognition();
+                
+                recognition.continuous = false;
+                recognition.interimResults = true;
+                recognition.lang = 'es-ES';
+                recognition.maxAlternatives = 3;
+                
+                recognition.onstart = () => {
+                    document.getElementById('status').textContent = '🎤 Escuchando...';
+                    showMessage('Escuchando. Di "ayuda" para ver comandos disponibles', 'info');
+                };
+                
+                recognition.onresult = (event) => {
+                    if (event.results[0].isFinal) {
+                        const bestResult = event.results[0][0];
+                        const transcript = bestResult.transcript.toLowerCase();
+                        
+                        console.log('Comando de voz detectado:', transcript);
+                        console.log('Confianza:', bestResult.confidence);
+                        
+                        let processed = processVoiceCommand(transcript);
+                        
+                        if (!processed && event.results[0].length > 1) {
+                            const alternatives = Array.from(event.results[0])
+                                .map(result => result.transcript.toLowerCase())
+                                .filter(alt => alt !== transcript);
+                            
+                            console.log('Alternativas disponibles:', alternatives);
+                            
+                            for (const alt of alternatives) {
+                                console.log(`Intentando con alternativa: ${alt}`);
+                                if (processVoiceCommand(alt)) {
+                                    console.log(`Alternativa exitosa: ${alt}`);
+                                    processed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (!processed) {
+                            showMessage('No pude entender el comando. Di "ayuda" para ver comandos disponibles.', 'info');
+                        }
+                    }
+                };
+                
+                recognition.onerror = (event) => {
+                    console.error('Error en reconocimiento de voz:', event.error);
+                    document.getElementById('status').textContent = '❌ Error en reconocimiento';
+                };
+                
+                recognition.onend = () => {
+                    document.getElementById('status').textContent = '🔄 Reconocimiento terminado';
+                };
+                
+                return recognition;
+            } else {
+                showMessage('Tu navegador no soporta reconocimiento de voz. Usa Chrome, Edge o Safari.', 'error');
+                return null;
+            }
+        }
+
+        // Event listeners
+        let recognition = null;
+        let isListening = false;
+
+        document.getElementById('voiceBtn').addEventListener('click', () => {
+            if (!isListening) {
+                recognition = initVoiceRecognition();
+                if (recognition) {
+                    recognition.start();
+                    isListening = true;
+                    document.getElementById('voiceBtn').textContent = '🛑 Detener';
+                }
+            } else {
+                if (recognition) {
+                    recognition.stop();
+                    isListening = false;
+                    document.getElementById('voiceBtn').textContent = '🎤 Activar Voz';
+                }
+            }
+        });
+
+        // Pruebas automáticas
+        console.log('=== PRUEBAS DEL SISTEMA ===');
+        
+        // Prueba 1: Normalización de texto
+        console.log('Prueba normalización:', normalizeText('Fainá con acentos'));
+        
+        // Prueba 2: Similitud de caracteres
+        console.log('Similitud "budin" vs "budín":', calculateSimilarity('budin', 'budin'));
+        
+        // Prueba 3: Similitud fonética
+        console.log('Similitud fonética "faina" vs "fainá":', calculatePhoneticSimilarity('faina', 'faina'));
+        
+        // Prueba 4: Procesamiento de comandos
+        console.log('=== PRUEBAS DE COMANDOS ===');
+        processVoiceCommand('faina');
+        processVoiceCommand('budin de banana');
+        processVoiceCommand('chipa');
+        
+        showMessage('Sistema de prueba listo. Haz clic en "Activar Voz" para probar el reconocimiento.', 'info');
+    </script>
+</body>
+</html>

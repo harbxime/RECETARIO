@@ -1,0 +1,162 @@
+<!DOCTYPE html> 
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RECETARIO</title>
+  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#d32f2f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Recetario">
+</head>
+<body>
+  <!-- Header rojo prominente como paulinacocina.net -->
+  <header class="main-header">
+    <div class="header-content">
+      <div class="logo-section">
+        <button class="user-name-btn" id="user-name-btn" style="display: none;">XIMENA</button>
+        <div class="logo" onclick="volverAlMenu()" style="cursor: pointer;">
+          <img class="logo-gif" src="titulo2.gif" alt="✕ COCINA" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+          <div class="logo-fallback" style="display: none;">
+            <span class="logo-icon">✕</span>
+            <span class="logo-text">COCINA</span>
+          </div>
+        </div>
+      </div>
+      
+      <nav class="nav-menu">
+        <div class="nav-item">
+          <span>RECETAS</span>
+          <span class="dropdown-arrow">▼</span>
+        </div>
+        <div class="nav-item">
+          <span>RECETAS DULCES</span>
+          <span class="dropdown-arrow">▼</span>
+        </div>
+        <div class="nav-item active">
+          <span>RECETAS SALADAS</span>
+        </div>
+        <div class="nav-item" id="favorites-nav" style="display: none;">
+          <span>MIS FAVORITOS</span>
+        </div>
+        <div class="nav-item" id="dark-mode-nav">
+          <button onclick="toggleDarkMode()" id="dark-mode-btn">
+            <img src="modo oscuro.jpg" alt="☀️">
+          </button>
+        </div>
+        <div class="nav-item" id="login-nav">
+          <span>INICIAR SESIÓN</span>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Área de autenticación -->
+    <div id="auth-area" class="auth-area">
+      <div id="login-form" class="auth-form">
+        <h3>Iniciar Sesión</h3>
+        <input type="text" id="login-username" placeholder="Usuario">
+        <input type="password" id="login-password" placeholder="Contraseña">
+        <button onclick="login()">Iniciar Sesión</button>
+        <button onclick="showRegister()">Registrarse</button>
+      </div>
+      
+      <div id="register-form" class="auth-form" style="display: none;">
+        <h3>Registrarse</h3>
+        <input type="text" id="register-username" placeholder="Usuario">
+        <input type="password" id="register-password" placeholder="Contraseña">
+        <input type="password" id="register-confirm-password" placeholder="Confirmar Contraseña">
+        <button onclick="register()">Registrarse</button>
+        <button onclick="showLogin()">Volver al Login</button>
+      </div>
+    </div>
+
+    <!-- Área de búsqueda (solo visible cuando el usuario está logueado) -->
+    <div id="search-area" class="search-area" style="display: none;">
+             <div class="input-area">
+         <input type="text" id="searchInput" placeholder="Buscar receta...">
+         <button onclick="buscarReceta()">Buscar</button>
+         <button onclick="escuchar()" id="voice-btn">
+           <img src="microfono.jpg" alt="🎤">
+         </button>
+       </div>
+       
+       <!-- Temporizador -->
+       <div id="timer-display" class="timer-display" style="display: none;"></div>
+
+      <div id="resultado" class="resultado">
+        <!-- Aquí aparecerá la receta -->
+      </div>
+      
+      <!-- Botón para agregar/quitar de favoritos -->
+      <div id="favorite-button" class="favorite-button" style="display: none;">
+        <button id="add-favorite-btn" onclick="toggleFavorite()">❤️ Agregar a Favoritos</button>
+      </div>
+      
+      <!-- Botones de acción para recetas -->
+      <div id="recipe-actions" class="recipe-actions" style="display: none;">
+        <button onclick="shareRecipe()" class="action-btn share-btn">📤 Compartir</button>
+        <button onclick="printRecipe()" class="action-btn print-btn">🖨️ Imprimir</button>
+        <button onclick="downloadRecipe()" class="action-btn download-btn">📥 Descargar PDF</button>
+        <button onclick="showRating()" class="action-btn rate-btn">⭐ Calificar</button>
+      </div>
+      
+
+      
+      <!-- Sistema de calificación -->
+      <div id="rating-modal" class="rating-modal" style="display: none;">
+        <div class="rating-content">
+          <h3>Califica esta receta</h3>
+          <div class="stars">
+            <span class="star" data-rating="1">★</span>
+            <span class="star" data-rating="2">★</span>
+            <span class="star" data-rating="3">★</span>
+            <span class="star" data-rating="4">★</span>
+            <span class="star" data-rating="5">★</span>
+          </div>
+          <textarea id="rating-comment" placeholder="Deja un comentario (opcional)"></textarea>
+          <div class="rating-buttons">
+            <button onclick="submitRating()">Enviar Calificación</button>
+            <button onclick="closeRating()">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+
+  <!-- Script para detectar Enter -->
+  <script>
+    const input = document.getElementById('searchInput');
+
+    input.addEventListener('keydown', function(event) {
+      if (event.key === 'Enter'){
+        buscarReceta(); // Llama a la función como si se presionara el botón
+      }
+    });
+
+    // Registrar Service Worker para PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(registration => {
+            console.log('SW registrado: ', registration);
+          })
+          .catch(registrationError => {
+            console.log('SW registro falló: ', registrationError);
+          });
+      });
+    }
+  </script>
+
+<body>
+  <video autoplay muted loop id="videoFondo">
+  <source src="videofondo3.mp4" type="video/mp4">
+  Tu navegador no soporta el video.
+</video>
+</body>
+
